@@ -1,0 +1,234 @@
+param(
+    [string]$CsvPath = "github-import/issues/issues.csv",
+    [string]$Repo = $env:GITHUB_REPOSITORY,
+    [switch]$DryRun
+)
+
+$ErrorActionPreference = "Stop"
+
+function Ensure-GhCli {
+    if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
+        throw "GitHub CLI (gh) is not installed."
+    }
+}
+
+function Ensure-Repo {
+    if ([string]::IsNullOrWhiteSpace($Repo)) {
+        throw "Repo is empty. Set GITHUB_REPOSITORY or pass -Repo owner/repo."
+    }
+}
+
+function Ensure-File {
+    if (-not (Test-Path -LiteralPath $CsvPath)) {
+        throw "CSV file not found: $CsvPath"
+    }
+}
+
+function Normalize-Label {
+    param([string]$Value)
+
+    if ([string]::IsNullOrWhiteSpace($Value)) { return $null }
+
+    $normalized = $Value.Trim().ToLower()
+    $normalized = $normalized -replace '\s+', '-'
+    return $normalized
+}
+
+function Ensure-Labels {
+    param(
+        [string]$RepoName,
+        [string[]]$Labels
+    )
+
+    foreach ($label in ($Labels | Where-Object { $_ } | Select-Object -Unique)) {
+        & gh label create $label --repo $RepoName --color "BFDADC" --force | Out-Null
+    }
+}
+
+function Get-ExistingIssueNumber {
+    param(
+        [string]$RepoName,
+        [string]$Title
+    )
+
+    $results = & gh issue list `
+        --repo $RepoName `
+        --state all `
+        --limit 500 `
+        --search "$Title in:title" `
+        --json number,title | ConvertFrom-Json
+
+    $match = $results | Where-Object { $_.title -eq $Title } | Select-Object -First 1
+    if ($match) { return $match.number }
+    return $null
+}
+
+function Create-IssueIfMissing {
+    param(
+        [string]$RepoName,
+        [string]$Title,
+        [string]$Body,
+        [string[]]$Labels
+    )
+
+    $existingIssueNumber = Get-ExistingIssueNumber -RepoName $RepoName -Title $Title
+    if ($existingIssueNumber) {
+        Write-Host "Skipped existing issue #$existingIssueNumber - $Title"
+        return $existingIssueNumber
+    }
+
+    if ($DryRun) {
+        Write-Host "DRY RUN -> Would create issue: $Title"
+        return $null
+    }
+
+    Ensure-Labels -RepoName $RepoName -Labels $Labels
+
+    $tempBodyFile = [System.IO.Path]::GetTempFileName()
+    try {
+        Set-Content -LiteralPath $tempBodyFile -Value $Body -Encoding UTF8
+
+        $args = @(
+            "issue", "create",
+            "--repo", $RepoName,
+            "--title", $Title,
+            "--body-file", $tempBodyFile
+        )
+
+        foreach ($label in ($Labels | Where-Object { $_ } | Select-Object -Unique)) {
+            $args += @("--label", $label)
+        }
+
+        $createdIssueUrl = & gh @args
+        Write-Host "Created: $createdIssueUrl"
+
+        $createdNumber = (& gh issue view $createdIssueUrl --repo $RepoName --json number | ConvertFrom-Json).number
+        return $createdNumber
+    }
+    finally {
+        Remove-Item -LiteralPath $tempBodyFile -ErrorAction SilentlyContinue
+    }
+}
+
+Ensure-GhCli
+Ensure-Repo
+Ensure-File
+
+$rows = Import-Csv -LiteralPath $CsvPath -Encoding UTF8
+
+if (-not $rows -or $rows.Count -eq 0) {
+    throw "CSV is empty: $CsvPath"
+}
+
+$epicMap = @{}
+$featureMap = @{}
+
+foreach ($row in $rows) {
+    $epic = "$($row.Epic)".Trim()
+    if ([string]::IsNullOrWhiteSpace($epic)) { continue }
+
+    $epicTitle = "EPIC: $epic"
+    if (-not $epicMap.ContainsKey($epicTitle)) {
+        $epicBody = @"
+Imported from CSV
+
+## Type
+Epic
+
+## Epic
+$epic
+"@
+
+        $epicLabels = @("epic")
+        $epicNumber = Create-IssueIfMissing -RepoName $Repo -Title $epicTitle -Body $epicBody -Labels $epicLabels
+        $epicMap[$epicTitle] = $epicNumber
+    }
+}
+
+foreach ($row in $rows) {
+    $epic = "$($row.Epic)".Trim()
+    $feature = "$($row.Feature)".Trim()
+
+    if ([string]::IsNullOrWhiteSpace($feature)) { continue }
+
+    $featureTitle = "FEATURE: $feature"
+    if (-not $featureMap.ContainsKey($featureTitle)) {
+        $featureBody = @"
+Imported from CSV
+
+## Type
+Feature
+
+## Epic
+$epic
+
+## Feature
+$feature
+"@
+
+        $featureLabels = @("feature")
+        if (-not [string]::IsNullOrWhiteSpace($epic)) {
+            $featureLabels += "epic:" + (Normalize-Label $epic)
+        }
+
+        $featureNumber = Create-IssueIfMissing -RepoName $Repo -Title $featureTitle -Body $featureBody -Labels $featureLabels
+        $featureMap[$featureTitle] = $featureNumber
+    }
+}
+
+foreach ($row in $rows) {
+    $epic = "$($row.Epic)".Trim()
+    $release = "$($row.Release)".Trim()
+    $feature = "$($row.Feature)".Trim()
+    $storyTitleRaw = "$($row.'User Story title')".Trim()
+    $tshirtSize = "$($row.'T-Shirt size')".Trim()
+
+    if ([string]::IsNullOrWhiteSpace($storyTitleRaw)) {
+        Write-Warning "Skipped row with empty User Story title."
+        continue
+    }
+
+    $storyTitle = "STORY: $storyTitleRaw"
+
+    $labels = @("story")
+
+    if (-not [string]::IsNullOrWhiteSpace($release)) {
+        $labels += "release:" + (Normalize-Label $release)
+    }
+
+    if (-not [string]::IsNullOrWhiteSpace($tshirtSize)) {
+        $labels += "size:" + (Normalize-Label $tshirtSize)
+    }
+
+    if (-not [string]::IsNullOrWhiteSpace($epic)) {
+        $labels += "epic:" + (Normalize-Label $epic)
+    }
+
+    if (-not [string]::IsNullOrWhiteSpace($feature)) {
+        $labels += "feature:" + (Normalize-Label $feature)
+    }
+
+    $storyBody = @"
+Imported from CSV
+
+## Type
+User Story
+
+## Epic
+$epic
+
+## Feature
+$feature
+
+## Release
+$release
+
+## T-Shirt size
+$tshirtSize
+
+## Original title
+$storyTitleRaw
+"@
+
+    [void](Create-IssueIfMissing -RepoName $Repo -Title $storyTitle -Body $storyBody -Labels $labels)
+}
