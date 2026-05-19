@@ -4,7 +4,7 @@ Digital Mortgage & Loan Lifecycle Platform,R1,הזדהות,דף התחברות,M
 Digital Mortgage & Loan Lifecycle Platform,R1,הזדהות,דף הרשמה,M
 Digital Mortgage & Loan Lifecycle Platform,R1,הזדהות,דף איפוס סיסמא,M
 Digital Mortgage & Loan Lifecycle Platform,R1,הזדהות,חיווט אזור מזוהה והצמדה של משתנים לשליפה מול מערכות הבק אופיס(CRM/Fabric),M
-Digital Mortgage & Loan Lifecycle Platform,R1,מנגנון טופס/שאלון,"מנגנון שאלונים וטפסים(הצמדה של שאלות + לייבלים לסוגי שדות(6סוגי שדות - text/dropdown/checkbox/date/number/textArea), הגדרת מגבלות שדות(validation), תמיכה בשדות מותנים(conditional fields) שניתן לעדכן דרך CRM, קביעת סדר השאלות בטופס (reordering), אפשרות לצרף טופס / שאלון למוצר ספציפי או לכללי",,M
+Digital Mortgage & Loan Lifecycle Platform,R1,מנגנון טופס/שאלון,"מנגנון שאלונים וטפסים(הצמדה של שאלות + לייבלים לסוגי שדות(6סוגי שדות - text/dropdown/checkbox/date/number/textArea), הגדרת מגבלות שדות(validation), תמיכה בשדות מותנים(conditional fields) שניתן לעדכן דרך CRM, קביעת סדר השאלות בטופס (reordering), אפשרות לצרף טופס / שאלון למוצר ספציפי או לכללי",M
 Digital Mortgage & Loan Lifecycle Platform,R1,שאלונים,בניית דף שאלון(משכנתא ונדלן - סה״כ  2 שאלונים) השולף את השאלון הרלוונטי עבור המשתמש בעת הכניסה לדף (בהתאם למוצר שבחר),M
 Digital Mortgage & Loan Lifecycle Platform,R1,טפסים,"בניית דף טופס(משכנתא ונדלן, טופס הסכמה, טופס ניהול מסמכים) סה״כ 4 טפסים",M
 Digital Mortgage & Loan Lifecycle Platform,R1,תהליכי סנכרון,סנכרון CRM,L
